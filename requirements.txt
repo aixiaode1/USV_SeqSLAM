@@ -1,0 +1,8 @@
+numpy>=2.0
+pandas>=2.0
+opencv-python>=4.9
+imageio>=2.34
+imageio-ffmpeg>=0.5
+matplotlib>=3.8
+open3d>=0.18   # 可选：点云可视化；不装也能跑（PLY 可用 CloudCompare 打开）
+plotly>=5.20   # 可选：交互式图

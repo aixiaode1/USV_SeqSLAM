@@ -1,0 +1,64 @@
+{
+  "data_root": "E:\\pycharm project\\pacp——csv\\数据处理\\raw_data",
+  "dataset": "7777",
+  "frame_dt": 0.1,
+  "max_frames": null,
+  "t_start": null,
+  "t_end": null,
+  "outputs": "outputs",
+  "gate": {
+    "r_min": 1.2,
+    "r_max": 70.0,
+    "elev_min_deg": -7.0,
+    "elev_max_deg": 52.0,
+    "water_band": 1.0,
+    "below_band": 1.0,
+    "water_z": null
+  },
+  "deskew": {
+    "enabled": true,
+    "mode": "world",
+    "time_offset": 0.0,
+    "dt": 0.0005,
+    "velocity_body": [
+      1.2,
+      0.0,
+      0.0
+    ]
+  },
+  "cluster": {
+    "cell": 0.8,
+    "eps": 1.2,
+    "min_samples": 8,
+    "min_points": 12
+  },
+  "prior": {
+    "k_normal": 10,
+    "normal_res": 1.2
+  },
+  "semantics": {
+    "cell": 1.0,
+    "k_point": 8,
+    "max_points_per_cluster": 96,
+    "d_clip": 16,
+    "d_img": 16,
+    "d_node": 32,
+    "gat_heads": 4,
+    "k_node": 6,
+    "n_classes": 7,
+    "label_smoothing": 0.05,
+    "weights_path": "outputs/semantics_weights.npz"
+  },
+  "vision": {
+    "mode": "render",
+    "video": "",
+    "video_offset_s": null,
+    "grid": [
+      12,
+      8
+    ],
+    "extrinsics": "",
+    "sync_window_s": 60.0
+  },
+  "seed": 7
+}

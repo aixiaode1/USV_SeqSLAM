@@ -1,0 +1,52 @@
+# ===== 本地环境与 IDE =====
+.venv/
+venv/
+env/
+.idea/
+.vscode/
+
+# ===== Python 缓存 / 测试缓存 =====
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ===== 构建与打包产物 =====
+build/
+dist/
+*.egg-info/
+*.spec
+
+# ===== 系统文件 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 运行数据与实验结果 =====
+# outputs 目录约 868 MB，默认全部忽略；只保留文档中直接引用的少量示例产物。
+# scripts/outputs 是早期脚本的临时输出，同样不入库。
+scripts/outputs/
+outputs/*
+!outputs/summary_classes.png
+!outputs/semantics_weights_6666.npz
+!outputs/train_curve.png
+!outputs/train_history_6666.json
+!outputs/calib_feasibility.json
+!outputs/calib_feasibility.png
+!outputs/timeoffset_ablation.json
+!outputs/keyframes_6666/
+outputs/keyframes_6666/*
+!outputs/keyframes_6666/figures/
+outputs/keyframes_6666/figures/*
+!outputs/keyframes_6666/figures/timeline.png
+
+# ===== 本地日志与敏感文件 =====
+*.log
+.env
+.env.*
+*.pem
+*.key
