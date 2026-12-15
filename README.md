@@ -1,5 +1,7 @@
 # USV_SeqSLAM · 无人船艇水域 SLAM
 
+> 版本管理、GitHub 上传与下次移交步骤见 [`docs/Git使用与移交说明.md`](docs/Git使用与移交说明.md)。
+
 基于论文《无人船艇 SLAM 技术及在城区河道的应用》（武汉理工交通版）实现的实船 SLAM 工程，
 数据来自 `E:\pycharm project\pacp——csv\数据处理\raw_data`（Livox Mid-360L 固态激光雷达 +
 IMU + 摄像机，三个架次：`6666` / `7777` / `99999`）。
