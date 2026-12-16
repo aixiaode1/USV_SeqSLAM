@@ -6,7 +6,8 @@
   - `FrameScore`（四项判据、票数、是否关键帧、原因）；`KeyframeSelector.summary()`
 可调参数：
   - `min_disp` 0.6 m、`min_rot_deg` 6.0°、`min_static_ratio` 0.55、`min_cover` 0.30
-  - `sway_rms_max` 6.0 °/s（一票否决）、`votes_required` 2、`require_motion` True
+  - `sway_rms_max` 6.0 °/s（一票否决）、`votes_required` 2、`require_motion` False（论文 B：
+    前 3 条至少满足 2 条即可，位移/旋转不额外设为必要条件；True 仅作消融开关）
   - `static_min_w` 0.50、`cover_radius` 30 m、`cover_cell` 2 m
   - `min_interval` 3 帧、`max_interval` 40 帧
   - `adapt_window` 5、`adapt_gain` 1.15、`adapt_decay` 0.98、`adapt_max` 20 °/s
@@ -31,7 +32,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -43,7 +44,7 @@ class KeyframeCfg:
     min_cover: float = 0.30          # 静态构筑物 BEV 覆盖率阈值
     sway_rms_max: float = 6.0        # 晃动角速度 RMS 上限 (°/s)，一票否决
     votes_required: int = 2          # 前 3 条判据至少满足几条
-    require_motion: bool = True      # 位移/旋转必须是其中一条（否则静止时会刷关键帧）
+    require_motion: bool = False     # 论文B：前 3 条至少 2 条即可；True 仅作消融开关
     min_interval: int = 3            # 关键帧最小间隔（帧）
     max_interval: int = 40           # 超过则强制选帧
     static_min_w: float = 0.50       # 特征算"有效静态"的最小语义权重（0.2 会让该判据恒为 1）
@@ -170,13 +171,12 @@ class KeyframeSelector:
             sc.reason = "sway"
             # 连续高扰动 → 抬高阈值，避免关键帧断流
             if self.n_since_veto >= cfg.adapt_window:
-                # 光按比例涨太慢：把阈值直接抬到覆盖当前晃动的水平，立刻能出帧
-                self.thresh = min(max(self.thresh * cfg.adapt_gain, sway * 1.05), cfg.adapt_max)
+                # 论文 B 的"连续高扰动下自适应调整"：按比例上调（封顶），不做跨级直跳
+                self.thresh = min(self.thresh * cfg.adapt_gain, cfg.adapt_max)
                 self.n_since_veto = 0
         else:
             self.n_since_veto = 0
-            need = cfg.votes_required if not cfg.require_motion else max(cfg.votes_required, 1)
-            has_motion = (votes >= 1)
+            need = cfg.votes_required
             if votes >= need and (motion_ok or not cfg.require_motion) and gap >= cfg.min_interval:
                 sc.is_keyframe = True
                 sc.reason = "votes"

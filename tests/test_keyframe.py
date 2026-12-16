@@ -27,7 +27,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from usv_slam.frontend.keyframe import (KeyframeCfg, KeyframeSelector, Pose2D,  # noqa: E402
-                                        static_feature_ratio, structure_cover, sway_rms)
+                                        structure_cover, sway_rms)
 
 def drive(n, step=0.12, yaw_per_frame=0.0):
     """返回每帧的 (R, t) 增量序列：沿 x 前进 step 米、每帧转 yaw。"""
@@ -72,13 +72,15 @@ def test_static_then_move():
 def test_sway_veto():
     cfg = KeyframeCfg(min_disp=0.6, min_rot_deg=6.0, sway_rms_max=6.0,
                       min_interval=3, max_interval=40, adapt_window=5)
-    seq = drive(120, step=0.12)
-    sway = np.full(120, 0.8)
-    sway[40:70] = 15.0                             # 30 帧剧烈晃动
+    seq = drive(150, step=0.12)
+    sway = np.full(150, 0.8)
+    # 论文 B 的阈值按 1.15 倍逐窗上调：15°/s 要 7 个窗口（35 帧）才覆盖，
+    # 所以持续高扰动要够长才看得到"自适应后恢复出帧"（这里给 50 帧）。
+    sway[40:90] = 15.0                             # 50 帧剧烈晃动
     sel, recs = run(seq, sway, cfg=cfg)
     vetoed = [r.idx for r in recs if r.veto]
-    kf_in_storm = [r.idx for r in recs if r.is_keyframe and 40 <= r.idx < 70]
-    print(f"  [晃动否决] 否决 {len(vetoed)} 帧；30 帧风暴里仍选了 {len(kf_in_storm)} 个关键帧；"
+    kf_in_storm = [r.idx for r in recs if r.is_keyframe and 40 <= r.idx < 90]
+    print(f"  [晃动否决] 否决 {len(vetoed)} 帧；50 帧风暴里仍选了 {len(kf_in_storm)} 个关键帧；"
           f"阈值 {cfg.sway_rms_max:.1f} → {sel.thresh:.2f}")
     ok = True
     # 晃动帧在阈值被抬高前必须被否决

@@ -23,7 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # ============================ 输入 / 输出（只改这一段） ============================
 DATASET = "8888888"                                            # 架次名
 DATA_ROOT = r"E:\pycharm project\pacp——csv\数据处理\raw_data"
-OUT_DIR = r"C:\Users\Administrator\Desktop\USV_SeqSLAM\scripts\outputs\purify_88888888"      # 结果目录
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT_DIR = os.path.join(PROJECT_ROOT, "outputs", f"purify_{DATASET}")      # 结果目录（项目内 outputs）
 # 输出目录里的文件（相对 OUT_DIR）
 OUT_STATS = "stats.csv"            # 逐帧统计
 OUT_SUMMARY = "summary.json"       # 汇总指标
@@ -40,7 +41,9 @@ PURIFY_START_S = None        # 起始相对秒数（None = 从头）
 PURIFY_VISION = "render"     # render | video | off
 PURIFY_VIDEO = ""            # 视频路径（vision=video 时用）
 PURIFY_VIDEO_OFFSET = None   # 视频第一帧对应的秒数
+PURIFY_EXTRINSICS = ""       # 相机-雷达外参 json（vision=video 时用）
 PURIFY_WATER_Z = None        # 强制水面高度（None = 自适应）
+PURIFY_R_MAX = None          # 最大距离门限（None = 用 cfg.gate.r_max）
 PURIFY_CELL = None           # 超体素边长（None = 用 cfg.semantics.cell）
 PURIFY_SAVE_PLAYS = 3        # 存几帧 PLY / 图
 PURIFY_DESKEW = True         # 是否做 IMU 去畸变（含逐会话自检）
@@ -116,28 +119,34 @@ def render_frame_figure(path: str, res, title: str) -> None:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default=DATASET)
+    ap.add_argument("--data-root", default=DATA_ROOT, help="数据根目录（默认用顶部常量）")
     ap.add_argument("--frames", type=int, default=PURIFY_FRAMES)
     ap.add_argument("--start", type=float, default=PURIFY_START_S, help="起始相对时间（秒）")
     ap.add_argument("--vision", default=PURIFY_VISION, choices=["render", "video", "off"])
     ap.add_argument("--video", default=PURIFY_VIDEO)
     ap.add_argument("--video-offset", type=float, default=PURIFY_VIDEO_OFFSET)
+    ap.add_argument("--extrinsics", default=PURIFY_EXTRINSICS, help="相机-雷达外参 json")
     ap.add_argument("--weights", default="")
     ap.add_argument("--out", default="")
     ap.add_argument("--no-deskew", action="store_true")
     ap.add_argument("--water-z", type=float, default=PURIFY_WATER_Z)
+    ap.add_argument("--r-max", type=float, default=PURIFY_R_MAX)
     ap.add_argument("--cell", type=float, default=PURIFY_CELL)
     ap.add_argument("--save-plays", type=int, default=PURIFY_SAVE_PLAYS, help="保存几帧 PLY")
     args = ap.parse_args()
 
-    cfg = PipelineCfg(dataset=args.dataset, data_root=DATA_ROOT, max_frames=args.frames)
+    cfg = PipelineCfg(dataset=args.dataset, data_root=args.data_root, max_frames=args.frames)
     if args.start is not None:
         cfg.t_start = args.start
     cfg.deskew.enabled = not args.no_deskew
     cfg.vision.mode = args.vision
     cfg.vision.video = args.video
     cfg.vision.video_offset_s = args.video_offset
+    cfg.vision.extrinsics = args.extrinsics
     if args.water_z is not None:
         cfg.gate.water_z = args.water_z
+    if args.r_max is not None:
+        cfg.gate.r_max = args.r_max
     if args.cell is not None:
         cfg.semantics.cell = args.cell
 

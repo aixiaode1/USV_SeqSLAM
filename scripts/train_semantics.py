@@ -73,6 +73,7 @@ def build_dataset(cfg: PipelineCfg, imu, n_frames: int, stride: int):
         if len(sv) < 5:
             continue
         img_feat = np.zeros((len(sv), cfg.semantics.d_img))
+        img_tokens = np.zeros((1, cfg.semantics.d_img))
         if cfg.vision.mode != "off":
             bgr = render_pseudo_image(fg.xyz, fg.prior[:, 1], proc.cam) if cfg.vision.mode == "render" else None
             if bgr is not None:
@@ -80,6 +81,11 @@ def build_dataset(cfg: PipelineCfg, imu, n_frames: int, stride: int):
                 uv, _, valid = proc.cam.project(fg.xyz)
                 img_feat = node_image_features(uv, valid, proc.cam, img, sv.point2node,
                                                len(sv), tuple(cfg.vision.grid))
+                maybe = img["feat"]
+                if maybe.shape[1] != cfg.semantics.d_img:
+                    maybe = np.pad(maybe[:, :cfg.semantics.d_img],
+                                   ((0, 0), (0, max(0, cfg.semantics.d_img - maybe.shape[1]))))
+                img_tokens = np.asarray(maybe, float)
         # 教师标签必须和水面/岸壁/桥的现行模型同一套（region + bridges 都要给）
         rules, _region, _bridges, _wz = rule_labels(fg, sv)
         ft = FrameTensors(
@@ -92,6 +98,7 @@ def build_dataset(cfg: PipelineCfg, imu, n_frames: int, stride: int):
             node_nbr=sv.nbr,
             node_edge=sv.edge,
             img_feat=img_feat,
+            img_tokens=img_tokens,
         )
         samples.append((ft, rules["labels"], rules["conf"]))
         if (n + 1) % 40 == 0:

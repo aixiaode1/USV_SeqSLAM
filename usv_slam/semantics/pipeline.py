@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 
@@ -121,6 +122,12 @@ class SemanticProcessor:
         self.geom_proc = GeomProcessor(cfg, imu)
         self._prev_deg = None          # 上一帧的航道方向，给水面带做时间一致性
         self.net = net
+        # 有真视频时优先用配置里的相机标定；只给视频不给标定会静默用默认 1920x1080，
+        # 投影和图像池化就会错位。标定路径给出了却打不开时直接报错，不悄悄回退。
+        if cam is None and getattr(cfg.vision, "extrinsics", ""):
+            if not os.path.exists(cfg.vision.extrinsics):
+                raise FileNotFoundError("相机标定文件不存在: %s" % cfg.vision.extrinsics)
+            cam = CameraModel.from_json(cfg.vision.extrinsics)
         self.cam = cam or CameraModel.from_fov(1920, 1080, 70.0)
         self.video = video
         self._video_offset = (cfg.vision.video_offset_s
@@ -141,6 +148,7 @@ class SemanticProcessor:
 
         # ---- 图像分支 ----
         img_feat = np.zeros((len(sv), sem_cfg.d_img))
+        img_tokens = np.zeros((1, sem_cfg.d_img))
         img_meta = dict(mode=self.cfg.vision.mode)
         if self.cfg.vision.mode != "off" and len(sv) > 0:
             bgr = self._get_image(fg)
@@ -149,6 +157,12 @@ class SemanticProcessor:
                 uv, depth, valid = self.cam.project(fg.xyz)
                 img_feat = node_image_features(uv, valid, self.cam, img, sv.point2node,
                                                len(sv), self.grid)
+                # 跨模态注意力用完整图像 token（grid 个格，每格 16 维）
+                tok = np.asarray(img["feat"], float)
+                if tok.shape[1] != sem_cfg.d_img:
+                    tok = np.pad(tok[:, :sem_cfg.d_img],
+                                 ((0, 0), (0, max(0, sem_cfg.d_img - tok.shape[1]))))
+                img_tokens = tok
                 img_meta.update(visible_ratio=float(valid.mean()))
             else:
                 img_meta["note"] = "no_image"
@@ -181,6 +195,7 @@ class SemanticProcessor:
             node_nbr=sv.nbr,
             node_edge=sv.edge,
             img_feat=img_feat,
+            img_tokens=img_tokens,
         )
         logits = None
         if self.net is not None and len(sv) > 0:

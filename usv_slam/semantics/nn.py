@@ -16,7 +16,9 @@
 - ``Linear``           全连接
 - ``ReLU``
 - ``GraphSageMean``    点级图消息传递：``h_i' = ReLU(W [h_i, mean_j h_j, mean_j e_ij] + b)``
-- ``GATLayer``         节点级图注意力（"跨模态图注意力"的落地）
+- ``GATLayer``         节点级空间图注意力（邻域为 1 m 超体素近邻）
+- ``CrossModalAttention`` 图像 token 与几何节点的**跨模态注意力**（Q=几何，K/V=图像）
+- ``ModalityGate``     模态门控：``g = σ(W_g[h, ctx]+b)``，输出 ``g·ctx + (1-g)·h``
 - ``softmax_ce``       分类交叉熵（论文式(10)）+ 反传
 """
 
@@ -239,6 +241,113 @@ class MultiHeadGAT(Module):
         for h in self.head_list:
             g += h.grads()
         return g + self.proj.grads()
+
+# --------------------------------------------------------------------------- #
+class CrossModalAttention(Module):
+    """跨模态注意力：查询来自几何节点，键/值来自图像 token。
+
+    ``q = h Wq``（N 个节点）; ``k = tok Wk``, ``v = tok Wv``（T 个图像 token）;
+    ``s = q kᵀ / √d_head``; ``α = softmax_t(s)``; ``ctx = α v``; ``out = ctx Wo``。
+    多头：把 d_head 维拆成 H 份，注意力在 token 维上做 softmax——**不是**沿空间邻域。
+
+    图像 token 是固定特征（不反传进图像分支），反向只回到节点输入与权重。
+    """
+
+    def __init__(self, d_q: int, d_token: int, heads: int = 4, d_out: int | None = None,
+                 rng: np.random.Generator | None = None):
+        rng = rng or np.random.default_rng(4)
+        self.d_q, self.d_token, self.heads = int(d_q), int(d_token), int(heads)
+        self.d_out = int(d_out if d_out is not None else d_q)
+        self.d_head = max(self.d_q // self.heads, 1)
+        self.d_attn = self.d_head * self.heads
+        self.Wq = rng.normal(0, np.sqrt(2.0 / self.d_q), (self.d_q, self.d_attn))
+        self.Wk = rng.normal(0, np.sqrt(2.0 / self.d_token), (self.d_token, self.d_attn))
+        self.Wv = rng.normal(0, np.sqrt(2.0 / self.d_token), (self.d_token, self.d_attn))
+        self.Wo = rng.normal(0, np.sqrt(2.0 / self.d_attn), (self.d_attn, self.d_out))
+        self.dWq = np.zeros_like(self.Wq)
+        self.dWk = np.zeros_like(self.Wk)
+        self.dWv = np.zeros_like(self.Wv)
+        self.dWo = np.zeros_like(self.Wo)
+        self._c = None
+
+    def forward(self, h: np.ndarray, tokens: np.ndarray) -> np.ndarray:
+        N, T = len(h), len(tokens)
+        H, dh = self.heads, self.d_head
+        q = (h @ self.Wq).reshape(N, H, dh)
+        k = (tokens @ self.Wk).reshape(T, H, dh)
+        v = (tokens @ self.Wv).reshape(T, H, dh)
+        s = np.einsum("nhd,thd->nth", q, k) / np.sqrt(dh)
+        m = s.max(1, keepdims=True)
+        ex = np.exp(s - m)
+        a = ex / np.maximum(ex.sum(1, keepdims=True), 1e-12)
+        ctx = np.einsum("nth,thd->nhd", a, v).reshape(N, H * dh)
+        out = ctx @ self.Wo
+        self._c = (h, tokens, q, k, v, a, ctx)
+        return out
+
+    def backward(self, dout: np.ndarray) -> np.ndarray:
+        h, tokens, q, k, v, a, ctx = self._c
+        N, T = len(h), len(tokens)
+        H, dh = self.heads, self.d_head
+        self.dWo += ctx.T @ dout
+        dc = (dout @ self.Wo.T).reshape(N, H, dh)
+        da = np.einsum("nhd,thd->nth", dc, v)
+        dv = np.einsum("nth,nhd->thd", a, dc)
+        ds = a * (da - (a * da).sum(1, keepdims=True)) / np.sqrt(dh)
+        dq = np.einsum("nth,thd->nhd", ds, k)
+        dk = np.einsum("nth,nhd->thd", ds, q)
+        self.dWq += h.T @ dq.reshape(N, H * dh)
+        self.dWk += tokens.T @ dk.reshape(T, H * dh)
+        self.dWv += tokens.T @ dv.reshape(T, H * dh)
+        return dq.reshape(N, H * dh) @ self.Wq.T
+
+    def params(self):
+        return [self.Wq, self.Wk, self.Wv, self.Wo]
+
+    def grads(self):
+        return [self.dWq, self.dWk, self.dWv, self.dWo]
+
+# --------------------------------------------------------------------------- #
+class ModalityGate(Module):
+    """模态门控：``g = σ(h Wg1 + ctx Wg2 + b)``，输出 ``g·ctx + (1-g)·h``。
+
+    ``g→1`` 更多信图像证据，``g→0`` 退回纯几何；门控由"几何 + 跨模态上下文"共同决定。
+    """
+
+    def __init__(self, d: int, rng: np.random.Generator | None = None):
+        rng = rng or np.random.default_rng(5)
+        self.Wg1 = rng.normal(0, np.sqrt(2.0 / d), (d, d))
+        self.Wg2 = rng.normal(0, np.sqrt(2.0 / d), (d, d))
+        self.b = np.zeros(d)
+        self.dWg1 = np.zeros_like(self.Wg1)
+        self.dWg2 = np.zeros_like(self.Wg2)
+        self.db = np.zeros_like(self.b)
+        self._c = None
+
+    def forward(self, h: np.ndarray, ctx: np.ndarray) -> np.ndarray:
+        pre = h @ self.Wg1 + ctx @ self.Wg2 + self.b
+        g = 1.0 / (1.0 + np.exp(-np.clip(pre, -60, 60)))
+        self._c = (h, ctx, g)
+        return g * ctx + (1.0 - g) * h
+
+    def backward(self, dout: np.ndarray):
+        h, ctx, g = self._c
+        dg = dout * (ctx - h)
+        dh = dout * (1.0 - g)
+        dctx = dout * g
+        dpre = dg * g * (1.0 - g)
+        self.dWg1 += h.T @ dpre
+        self.dWg2 += ctx.T @ dpre
+        self.db += dpre.sum(0)
+        dh = dh + dpre @ self.Wg1.T
+        dctx = dctx + dpre @ self.Wg2.T
+        return dh, dctx
+
+    def params(self):
+        return [self.Wg1, self.Wg2, self.b]
+
+    def grads(self):
+        return [self.dWg1, self.dWg2, self.db]
 
 # --------------------------------------------------------------------------- #
 def softmax_ce(logits: np.ndarray, labels: np.ndarray,

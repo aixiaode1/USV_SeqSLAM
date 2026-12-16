@@ -64,6 +64,20 @@ MARKERS = {
         ("教师标签唯一入口", "def rule_labels("),
         ("流水线走 rule_labels", "rules, region, bridges, wz = rule_labels("),
         ("记录规则水位", 'stats["water_z_rules"]'),
+        ("真视频相机标定配置入口", "CameraModel.from_json(cfg.vision.extrinsics)"),
+    ],
+    "usv_slam/io/multiaqua.py": [
+        ("MULTIAQUA 标定解析", "def load_camera_model("),
+        ("MULTIAQUA 标签投影", "def project_labels("),
+    ],
+    "scripts/import_multiaqua.py": [
+        ("MULTIAQUA 工程布局转换", "LIDAR_COLUMNS"),
+    ],
+    "scripts/train_multiaqua.py": [
+        ("MULTIAQUA 跨模态监督训练", "SemanticNet("),
+    ],
+    "tests/test_multiaqua.py": [
+        ("MULTIAQUA 投影/标定测试", "def test_label_projection_and_mapping("),
     ],
     "usv_slam/preprocess/calib.py": [
         ("去畸变门限：比值", "TILT_RATIO_TOL"),
@@ -84,6 +98,33 @@ MARKERS = {
     ],
     "usv_slam/legacy/berth.py": [
         ("泊位判据已归档", "def is_berth("),
+    ],
+    "usv_slam/semantics/nn.py": [
+        ("跨模态注意力层", "class CrossModalAttention("),
+        ("模态门控层", "class ModalityGate("),
+    ],
+    "usv_slam/semantics/fusion.py": [
+        ("网络接入跨模态注意力", "self.cm = nn.CrossModalAttention("),
+        ("网络接入模态门控", "self.gate = nn.ModalityGate("),
+        ("图像 token 字段", "img_tokens: np.ndarray | None = None"),
+        ("旧权重回退 concat", "cross = bool(int(dims[7])) if len(dims) >= 8 else False"),
+    ],
+    "tests/test_crossmodal.py": [
+        ("跨模态梯度校验", "def test_cross_attention("),
+        ("门控梯度校验", "def test_modality_gate("),
+    ],
+    "usv_slam/frontend/keyframe.py": [
+        ("前 3 条至少 2 条（论文 B）", "votes_required: int = 2"),
+        ("晃动阈值按比例上调（论文 B）", "self.thresh * cfg.adapt_gain"),
+    ],
+    "usv_slam/calib/preint.py": [
+        ("IMU 反向预积分", "def backward_state("),
+        ("常体旋量合成 IMU", "def synthetic_imu_from_twist("),
+    ],
+    "usv_slam/calib/timeoffset.py": [
+        ("预积分三状态残差", "def residual_preint("),
+        ("预积分位姿雅可比（地图点）", "def pose_jacobian_preint("),
+        ("旧等速旋量基线保留", "def residual_map("),
     ],
 }
 

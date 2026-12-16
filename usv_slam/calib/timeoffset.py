@@ -1,10 +1,12 @@
 """激光-相机采样时间偏差的三状态视觉重投影残差与**解析**雅可比（论文内容 4）。
 
 输入：
-  - 地图点 `p_W`、激光时刻位姿 `T_wb(t_L)`、体速度/角速度 `ν,ω`、像素观测 `uv`
+  - 地图点 `p_W`、激光时刻位姿 `T_wb(t_L)`、体速度 `nu`、像素观测 `uv`
   - 相机内参 `CameraK`、外参 `T_cb`、激光→体 `T_bL`
+  - **IMU 采样** `ImuSamples`（`t` 以激光时刻为 0、`gyro`、`accel`；论文 B 的预积分
+    路径）；不给 IMU 时退回旧"等速旋量 `nu, omega`"基线（保留作消融/回归）
 输出：
-  - `r`、`∂r/∂τ`、`∂r/∂T_wb`、`∂r/∂T_cb`；`estimate_time_offset()` 解 τ 与残差统计
+  - `r`、`∂r/∂τ`、`∂r/∂T_wb`、`∂r/∂T_cb`；`estimate_time_offset(imu=...)` 解 τ 与残差统计
 可调参数：
   - `tau_init` 0.0 s、`tau_prior_sigma` 0.05 s、`max_iter` 40
   - `robust_delta` 3.0 px（Huber）、`fd_step` 1e-4（仅 numeric 模式）
@@ -12,28 +14,31 @@
 
 三状态：载体位姿 ``T_wb``、相机外参 ``T_cb``（体→相机）、时间偏差 ``τ``。
 
-模型（与论文一致的三步）：
+模型（论文 B 内容 4）：
 
-1. 激光特征点 ``p_l`` 在激光采样时刻 ``t_L`` 被观测，配准到地图后得到其世界坐标
-   ``p_W``（地图点是**独立的观测目标**，不随当前位姿变化）；
-2. 带时间偏差后，相机是在 ``t_c = t_L − τ`` 曝光的（τ>0 表示相机比激光采样**早**）。
-   用等速体坐标旋量 ``ξ = (ν, ω)`` 表达预积分在 ``[t_L−τ, t_L]`` 内的变化：
-   ``T_wb(t_c) = T_wb(t_L) · Exp(−ξ τ)``，即 ``A⁻¹ = Exp(ξτ)·T_wb(t_L)⁻¹``；
-3. 残差 ``r(τ) = π( T_cb · A⁻¹ · p_W ) − uv``。
+1. 激光特征点被配准为**地图点** ``p_W``（独立观测目标，不随当前位姿变化）；相机在
+   ``t_c = t_L − τ`` 曝光（τ>0 表示相机比激光采样**早**）；
+2. 用 IMU 反向预积分（`calib/preint.py`）从 ``t_L`` 推到 ``t_c``：
+   ``T_wb(t_c) = T_wb(t_L) · ΔT(τ)``，``ΔT(τ) = T_wb(t_L)⁻¹ T_wb(t_c)`` 由 IMU 测量
+   （角速度 + 比力，含重力）积分得到，不再做等速旋量假设；
+3. 残差 ``r(τ) = π( T_cb · T_wb(t_c)⁻¹ · p_W ) − uv``。
 
-**解析雅可比**（论文创新点 3）。因为 ``d/dτ Exp(ξτ) = Exp(ξτ)·ξ^``，记
-``p_b = R_wbᵀ(t_L)(p_W − t_wb(t_L))`` 为该点的体坐标，则
+**解析雅可比**（论文创新点 3）。预积分状态对积分时长 τ 的导数不需要差分：记曝光时刻
+体坐标 ``q_c = R(t_c)ᵀ(p_W − t_c)``、体速度 ``v_b(t_c)``、角速度 ``ω(t_c)``，则
 
-    ∂p_c/∂τ = R_cb · R(ξτ) · ( ω × p_b + ν )
+    ∂T_wb(t_c)/∂τ = T_wb(t_c) · ξ_b(t_c)^
+    ∂q_c/∂τ      = ω(t_c) × q_c + v_b(t_c)
+    ∂p_c/∂τ      = R_cb · (ω(t_c) × q_c + v_b(t_c))
 
-再由投影雅可比 ``J_π`` 得 ``∂r/∂τ = J_π · ∂p_c/∂τ``。**全程闭式**：不需要数值差分，
-也不需要 B 样条轨迹拟合 —— 这正是论文要与"固定外参投影 / 数值差分"对比的地方。
+即"瞬时 IMU 测量 × 预积分状态"，全程闭式，不需要差分，也不需要 B 样条轨迹。
 
-关于位姿雅可比有一个容易踩的坑（本模块两种写法都给）：若把 ``p_W`` 当成
-"随当前位姿一起动"（``p_W = T_wb(t_L)·T_bL·p_l``，点贴在载体上），则在等速旋量模型下
-绝对位姿会被完全消掉，``∂r/∂T_wb ≡ 0`` —— 残差只对相对运动 ``ξ`` 与 ``τ`` 敏感。
-真实系统里点来自地图，所以 ``pose_jacobian`` 用地图点版本（``∂p_c/∂t = −R_cb R_a``），
-``residual_lidar`` 只用于自洽性检查。
+位姿/外参雅可比按**地图点**三状态模型给出（论文 B："将采样时间偏差、载体位姿与相机
+外参作为联合优化状态"）：
+``∂q_c/∂t_L = −R(t_c)ᵀ``、``∂q_c/∂δφ_L = R(t_c)ᵀ R_L [q_L]×``（右扰动），
+外参 ``∂p_c/∂t_cb = I``、``∂p_c/∂δφ_cb = −R_cb [q_c]×``。
+若把点写成"随激光位姿一起动"（``p_W = T_wb(t_L)·T_bL·p_l``），绝对位姿会被消掉
+（``∂r/∂T_wb ≡ 0``），那是旧几何解释，不是论文 B 的三状态残差；`residual_lidar`
+保留它只做自洽性检查。
 """
 
 from __future__ import annotations
@@ -43,6 +48,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..utils.se3 import se3_exp, skew
+from .preint import ImuSamples, backward_state
 
 @dataclass
 class CameraK:
@@ -104,6 +110,66 @@ def residual(R_L, t_L, nu, omega, p_l, uv, R_bL, t_bL, R_cb, t_cb, K, tau,
     p_W = p_b @ R_L.T + t_L
     return residual_map(p_W, R_L, t_L, nu, omega, uv, R_cb, t_cb, K, tau, with_pc)
 
+def residual_preint(p_W, R_L, t_L, v_body_L, uv, R_cb, t_cb, K, tau, imu: ImuSamples,
+                    with_pc: bool = False):
+    """**论文 B 模型**：IMU 反向预积分 + 地图点的三状态重投影残差。
+
+    ``imu.t`` 以激光采样时刻为 0；``v_body_L`` 是 ``t_L`` 处体坐标速度（状态量，此处作参数）。
+    返回 ``(r, ∂r/∂τ)``；``with_pc=True`` 时第三个元素是曝光时刻相机坐标 ``p_c``。
+    """
+    p_W = np.asarray(p_W, dtype=np.float64).reshape(-1, 3)
+    st = backward_state(imu, R_L, t_L, v_body_L, tau)
+    q = (p_W - st.p) @ st.R                                  # 曝光时刻体坐标 q_c
+    p_c = q @ R_cb.T + t_cb
+    uv_hat, J_pi = project(p_c, K)
+    r = uv_hat - uv
+
+    inner = np.cross(st.omega.reshape(1, 3), q) + st.v_body.reshape(1, 3)
+    dpc_dtau = inner @ R_cb.T                                # R_cb (ω × q_c + v_b)
+    dr_dtau = np.einsum("nij,nj->ni", J_pi, dpc_dtau)
+    return (r, dr_dtau, p_c) if with_pc else (r, dr_dtau, None)
+
+def residual_preint_lidar(R_L, t_L, v_body_L, p_l, uv, R_bL, t_bL, R_cb, t_cb, K, tau,
+                          imu: ImuSamples, with_pc: bool = False):
+    """激光点跟随位姿版本（仅自洽检验：绝对位姿对残差无影响）。"""
+    p_l = np.asarray(p_l, dtype=np.float64).reshape(-1, 3)
+    p_b = p_l @ R_bL.T + t_bL
+    p_W = p_b @ R_L.T + t_L
+    return residual_preint(p_W, R_L, t_L, v_body_L, uv, R_cb, t_cb, K, tau, imu, with_pc)
+
+def pose_jacobian_preint(p_W, R_L, t_L, v_body_L, uv, R_cb, t_cb, K, tau,
+                         imu: ImuSamples):
+    """∂r/∂(t_L, δφ_L)：地图点三状态残差对 ``T_wb(t_L)`` 的雅可比（右扰动旋转）。"""
+    p_W = np.asarray(p_W, dtype=np.float64).reshape(-1, 3)
+    st = backward_state(imu, R_L, t_L, v_body_L, tau)
+    q = (p_W - st.p) @ st.R
+    p_c = q @ R_cb.T + t_cb
+    _, J_pi = project(p_c, K)
+    R_a = st.R.T                                             # 世界 → 曝光时刻体
+    q_L = (p_W - t_L) @ R_L                                  # 激光时刻体坐标
+    n = len(p_W)
+    J = np.zeros((n, 2, 6))
+    J[:, :, :3] = -np.einsum("nij,jk->nik", J_pi, R_cb @ R_a)
+    M = np.einsum("nij,jk->nik", J_pi, R_cb @ R_a @ R_L)
+    S = np.stack([skew(x) for x in q_L])
+    J[:, :, 3:] = np.einsum("nij,njk->nik", M, S)
+    return J
+
+def extrinsic_jacobian_preint(p_W, R_L, t_L, v_body_L, uv, R_cb, t_cb, K, tau,
+                              imu: ImuSamples):
+    """∂r/∂(t_cb, δφ_cb)：外参右扰动雅可比（相机坐标在体坐标处）。"""
+    p_W = np.asarray(p_W, dtype=np.float64).reshape(-1, 3)
+    st = backward_state(imu, R_L, t_L, v_body_L, tau)
+    q = (p_W - st.p) @ st.R
+    p_c = q @ R_cb.T + t_cb
+    _, J_pi = project(p_c, K)
+    n = len(p_W)
+    J = np.zeros((n, 2, 6))
+    J[:, :, :3] = J_pi
+    S = np.stack([skew(x) for x in q])
+    J[:, :, 3:] = -np.einsum("nij,jk,nkl->nil", J_pi, R_cb, S)
+    return J
+
 def numeric_dr_dtau(fn, args, kw: dict, tau: float, eps: float = 1e-6):
     """中心差分 ∂r/∂τ（只用于校验解析式）。"""
     r1 = fn(*args, **{**kw, "tau": tau + eps})[0]
@@ -140,11 +206,14 @@ def extrinsic_jacobian(p_W, R_L, t_L, nu, omega, uv, R_cb, t_cb, K, tau):
 
 def estimate_time_offset(p_W, uv, R_L, t_L, nu, omega, R_cb, t_cb,
                          K: CameraK, cfg: TimeOffsetCfg | None = None,
-                         jac: str = "analytic", fd_step: float = 1e-4) -> dict:
+                         jac: str = "analytic", fd_step: float = 1e-4,
+                         imu: ImuSamples | None = None) -> dict:
     """一维高斯-牛顿（LM 阻尼 + Huber 权）解时间偏差 τ。
 
     ``jac="analytic"`` 用本模块的闭式 ``∂r/∂τ``；``jac="numeric"`` 换成中心差分 —— 两者
     共用同一套优化器，正好对应论文消融实验 3 的"数值差分 vs 解析求导"。
+    ``imu`` 给出时走**论文 B 的预积分模型**（`residual_preint`），此时 ``omega`` 不使用；
+    ``imu=None`` 保留等速旋量基线（`residual_map`）。
     返回里带 ``n_residual``（残差函数调用次数），用来对比计算量。
     """
     cfg = cfg or TimeOffsetCfg()
@@ -157,7 +226,9 @@ def estimate_time_offset(p_W, uv, R_L, t_L, nu, omega, R_cb, t_cb,
     def _r(t):
         nonlocal n_res
         n_res += 1
-        return residual_map(p_W, R_L, t_L, nu, omega, uv, R_cb, t_cb, K, t)
+        if imu is None:
+            return residual_map(p_W, R_L, t_L, nu, omega, uv, R_cb, t_cb, K, t)
+        return residual_preint(p_W, R_L, t_L, nu, uv, R_cb, t_cb, K, t, imu)
 
     def _cost_r(t):
         if jac == "analytic":
@@ -191,4 +262,5 @@ def estimate_time_offset(p_W, uv, R_L, t_L, nu, omega, R_cb, t_cb,
     r = _r(tau)[0]
     return dict(tau=float(tau), rmse_px=float(np.sqrt(np.mean(r ** 2))),
                 rms_px=float(np.sqrt(np.mean(np.sum(r ** 2, axis=1)))),
-                iters=len(hist), n_residual=n_res, jac=jac, history=hist)
+                iters=len(hist), n_residual=n_res, jac=jac,
+                model=("preint" if imu is not None else "twist"), history=hist)

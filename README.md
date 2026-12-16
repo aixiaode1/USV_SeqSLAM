@@ -24,7 +24,8 @@ SLAM 前端（角点/面点特征 + 帧间配准）、后端（位姿图/回环�
 | 激光点云 | `<根>\LIDAR\<架次>_radar.csv` | 架次 `6666` `7777` `99999` `8888888` `yyy`；列 `x,y,z,power,timestamp` |
 | IMU | `<根>\IMU\<架次>_imu.csv` | 陀螺 + 加速度，约 200 Hz |
 | 视频（可选） | `<根>\videoi\K21407651_1_*.mp4` | 4 段，15 fps；无外参/时延标定 → 默认不读 |
-| 语义权重 | `outputs\semantics_weights_6666.npz` | 训练产物，`--weights` 指定 |
+| 语义权重 | `outputs\semantics_weights_6666.npz` | 训练产物，`--weights` 指定（7 类） |
+| MULTIAQUA 4 类权重 | `outputs\semantics_weights_multiaqua.npz` | 公开数据 82 帧 4 类实验，**不**用于 7 类 `run_purify` |
 | 配置文件（可选） | `config\default.json` | 优先级：命令行 > JSON > 代码默认 |
 
 ### 0.2 输出（按脚本）
@@ -114,7 +115,7 @@ SLAM 前端（角点/面点特征 + 帧间配准）、后端（位姿图/回环�
 
 | 脚本 | 参数（默认） |
 |---|---|
-| `run_purify.py` | `--dataset 6666` `--frames 120` `--start` `--vision render` `--video` `--video-offset` `--weights` `--out` `--no-deskew` `--water-z` `--cell` `--save-plays 3` |
+| `run_purify.py` | `--dataset 6666` `--frames 120` `--start` `--data-root` `--vision render` `--video` `--video-offset` `--extrinsics` `--weights` `--out` `--no-deskew` `--water-z` `--r-max` `--cell` `--save-plays 3` |
 | `train_semantics.py` | `--dataset 6666` `--frames 300` `--stride 2` `--epochs 8` `--lr 3e-3` `--batch-frames 4` `--vision render` `--out outputs/semantics_weights.npz` `--history outputs/train_history.json` |
 | `extract_features.py` | `--dataset 6666` `--frames 200` `--start` `--vision render` `--weights outputs/semantics_weights_6666.npz` `--out` `--no-deskew` + §0.4 全部参数 `--save-plays 3` |
 | `eval_semantics.py` | `--dataset 6666` `--frames 120` `--weights` `--vision render` `--out` |
@@ -174,7 +175,7 @@ IMU(200 Hz) ────────┼─► ① IMU 预积分去畸变 ─► 
 解释器用项目根目录的 `.venv`（Python 3.14.5，已装好 numpy 2.5 / pandas 3.1 / opencv 5.1 /
 imageio / matplotlib 3.11 / plotly 7.2，以及可选的 open3d 0.20 —— 代码里没有 import 它，
 只给点云可视化备用）。
-PyCharm 的 SDK 已指向 `~\Desktop\USV_SeqSLAM\.venv`，命令行请显式用 `.venv\Scripts\python.exe`：
+PyCharm 的解释器已指向项目根目录的 `.venv`，命令行请显式用 `.venv\Scripts\python.exe`：
 
 ```powershell
 # 首次在新机器上重建环境（本机已完成，无需重复执行）
@@ -327,6 +328,16 @@ r(τ) = π( T_cb · Exp(ξτ) · T_wb(t_L)⁻¹ · p_W ) − uv
 
 消融（同一优化器，3000 点，3 个种子）：精度两者都归零，**残差计算次数 16 vs 8
 （解析省一半），墙钟约 1.6 倍差距**——论文主张的是"同样精度、一半计算、没有差分步长"。
+
+## 3.9 公开数据集 MULTIAQUA 样本（2026-12-15）
+
+为“语义分割 / 跨模态融合”接入公开数据 MULTIAQUA：真实 LiDAR + ZED RGB + 像素级 4 类标签
+（sky/water/static/dynamic）+ LiDAR–相机标定。82 帧 ZED RGB 已补齐（82/82），标注/点云全量检查，
+投影深度一致性 83.6%；转换集在 `raw_data\public\MULTIAQUA_ready`，并按工程格式写入
+`raw_data\LIDAR\adr1_11_radar.csv`、`videoi\adr1_11.mp4`、`camera\adr1_11_camera.json`。
+82 帧 7 类规则净化剔除 36.1%；4 类跨模态训练用 80 帧有效样本、8 轮验证精度 61.2%。
+样本帧不是连续时间帧、且没有原始 IMU，**只用于语义/跨模态验证，不用于 SLAM 时序或 IMU 验证**。
+详见 [`docs/MULTIAQUA公开样本处理.md`](docs/MULTIAQUA公开样本处理.md)。
 
 ---
 

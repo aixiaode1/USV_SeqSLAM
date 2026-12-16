@@ -8,7 +8,7 @@
   - `--dataset 6666`、`--frames 300`、`--start`、`--vision off`、`--weights`、`--out`、`--no-deskew`
   - 判据：`--min-disp 0.6`、`--min-rot 6`、`--static-ratio 0.55`、`--min-cover 0.30`
   - `--sway-max 6.0`、`--votes 2`、`--min-interval 3`、`--max-interval 40`
-  - `--adapt-window 5`、`--adapt-max 20`
+  - `--adapt-window 5`、`--adapt-max 20`、`--require-motion`（论文 B 默认 off，作消融）
 
 一条命令跑完：语义 → 特征 → 跟踪（取位姿增量）→ 四项判据打分 → 选关键帧 → 出表出图。
 
@@ -113,6 +113,8 @@ def main():
     ap.add_argument("--max-interval", type=int, default=None)
     ap.add_argument("--adapt-window", type=int, default=None)
     ap.add_argument("--adapt-max", type=float, default=None)
+    ap.add_argument("--require-motion", action="store_true",
+                    help="论文 B 默认不要求位移/旋转；加此开关作消融对照")
     args = ap.parse_args()
 
     cfg = PipelineCfg(dataset=args.dataset, data_root=DATA_ROOT or PipelineCfg().data_root,
@@ -129,6 +131,8 @@ def main():
                       ("adapt_window", args.adapt_window), ("adapt_max", args.adapt_max)):
         if val is not None:
             setattr(kcfg, name, val)
+    if args.require_motion:
+        kcfg.require_motion = True
 
     out_dir = args.out or os.path.join(cfg.outputs, f"keyframes_{args.dataset}")
     os.makedirs(os.path.join(out_dir, "figures"), exist_ok=True)
