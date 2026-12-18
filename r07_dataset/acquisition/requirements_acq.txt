@@ -1,0 +1,4 @@
+# 采集程序依赖（Win10/11 用；Win7 请用 requirements_acq_win7.txt）
+numpy>=1.24
+opencv-python>=4.8       # 拉 RTSP 与写 mp4；自带 FFmpeg 后端
+pyserial>=3.5            # GNSS 串口；用 TCP 时可省

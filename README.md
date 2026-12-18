@@ -1,6 +1,10 @@
 # USV_SeqSLAM · 无人船艇水域 SLAM
 
 > 版本管理、GitHub 上传与下次移交步骤见 [`docs/Git使用与移交说明.md`](docs/Git使用与移交说明.md)。
+>
+> 按论文 B 八个研究内容对全目录做的分类索引见 [`docs/八个研究内容分类.md`](docs/八个研究内容分类.md)。
+>
+> 2026-12-16 已完成物理重排：源码按八项研究内容放在 `r01_purification/`–`r08_integration/`，公共支撑放在 `common/`；旧顶层 `usv_slam/`、`scripts/`、`tests/`、`tools/` 已移除。
 
 基于论文《无人船艇 SLAM 技术及在城区河道的应用》（武汉理工交通版）实现的实船 SLAM 工程，
 数据来自 `E:\pycharm project\pacp——csv\数据处理\raw_data`（Livox Mid-360L 固态激光雷达 +
@@ -8,7 +12,7 @@ IMU + 摄像机，三个架次：`6666` / `7777` / `99999`）。
 
 **当前进度：第一阶段「六类水域语义引导的点云净化」已完成并通过实测验证。**
 SLAM 前端（角点/面点特征 + 帧间配准）、后端（位姿图/回环）、导航与路径优化为后续阶段，
-目录与接口已经预留（`usv_slam/detect`、`usv_slam/eval` 中的聚类与评测件可直接复用）。
+目录与接口已经预留（`r01_purification/detect/` 的聚类、`r08_integration/` 的审计与评测入口可直接复用）。
 
 ---
 
@@ -46,7 +50,7 @@ SLAM 前端（角点/面点特征 + 帧间配准）、后端（位姿图/回环�
 | `calib_feasibility.py` | `outputs/` | `calib_feasibility.json` / `.png`（运动激励→σ_τ 等值线、外参条件数） |
 | `check_data.py` | 控制台 + `outputs/`（`--json`） | 数据体检清单：列名/时基/相机时间戳/标定文件/激励/预测 σ_τ，最后给"能否进阶段 B" |
 
-### 0.3 参数：配置文件字段（`usv_slam/config.py` + `config/default.json`）
+### 0.3 参数：配置文件字段（`common/config.py` + `config/default.json`）
 
 **规格门限 `gate`**
 
@@ -89,9 +93,9 @@ SLAM 前端（角点/面点特征 + 帧间配准）、后端（位姿图/回环�
 
 **其他**：`dataset` 7777、`frame_dt` 0.1 s（10 Hz）、`max_frames`/`t_start`/`t_end`、`outputs` `outputs`、`seed` 7。
 
-**规则教师 `RuleCfg`**（`semantics/rules.py`）：`water_zrel` (−1,1)、`water_nz` 0.55、`wall_nz` 0.55、`wall_min_zrel` 1.0、`bridge_min_zrel` 1.8、`slab_nz` 0.60、`hollow` 0.45、`veg_scatter` 0.22、`veg_min_zrel` 0.6、`bank_min_span` 12 m、`bridge_min_span` 8 m、`min_points` 5。
+**规则教师 `RuleCfg`**（`r01_purification/semantics/rules.py`）：`water_zrel` (−1,1)、`water_nz` 0.55、`wall_nz` 0.55、`wall_min_zrel` 1.0、`bridge_min_zrel` 1.8、`slab_nz` 0.60、`hollow` 0.45、`veg_scatter` 0.22、`veg_min_zrel` 0.6、`bank_min_span` 12 m、`bridge_min_span` 8 m、`min_points` 5。
 
-**动态跟踪 `TrackCfg`**（`semantics/tracking.py`）：`match_radius` 3.0 m、`moving_thresh` 0.35 m/帧、`min_matches` 30、`confirm_frames` 2、`floater_max_height` 0.8 m、`floater_max_points` 300。
+**动态跟踪 `TrackCfg`**（`r01_purification/semantics/tracking.py`）：`match_radius` 3.0 m、`moving_thresh` 0.35 m/帧、`min_matches` 30、`confirm_frames` 2、`floater_max_height` 0.8 m、`floater_max_points` 300。
 
 ### 0.4 参数：语义加权特征（第二阶段）
 
@@ -146,12 +150,12 @@ IMU(200 Hz) ────────┼─► ① IMU 预积分去畸变 ─► 
 
 | 阶段 | 实现 | 文件 |
 |---|---|---|
-| ① IMU 预积分去畸变 | 0.5 ms 步长陀螺积分 + 加速度反解横滚/俯仰，逐点 `p'=R(t)p+v·Δt` | `usv_slam/preprocess/motion.py` |
-| ② 规格门限 | 自反射（r<1.2 m）、超量程、仰角越界、水面带/水下分层 | `usv_slam/preprocess/filters.py` |
-| ③ 先验生成 | 13 维点先验：距离/反射率/相对水面高度/法向/曲率/线性度/面性/散射/深度对比/方位 | `usv_slam/priors/build.py` |
-| ④ 跨模态图注意力 | 点级 GraphSAGE×2 → 超体素均值池化 → 图像特征拼接 → 多头 GAT×2 → 7 类 | `usv_slam/semantics/fusion.py` |
-| ⑤ 六类语义 | 超体素(1 m)为语义单元；规则伪标签作教师；动态类由帧间跟踪判定 | `usv_slam/semantics/{supervoxel,rules,tracking}.py` |
-| ⑥ 点云净化 | 把节点标签回填到点，剔除水面/植被/动态漂浮物，输出净化点云 | `usv_slam/semantics/pipeline.py` |
+| ① IMU 预积分去畸变 | 0.5 ms 步长陀螺积分 + 加速度反解横滚/俯仰，逐点 `p'=R(t)p+v·Δt` | `r01_purification/preprocess/motion.py` |
+| ② 规格门限 | 自反射（r<1.2 m）、超量程、仰角越界、水面带/水下分层 | `r01_purification/preprocess/filters.py` |
+| ③ 先验生成 | 13 维点先验：距离/反射率/相对水面高度/法向/曲率/线性度/面性/散射/深度对比/方位 | `r01_purification/priors/build.py` |
+| ④ 跨模态图注意力 | 点级 GraphSAGE×2 → 超体素均值池化 → 图像特征拼接 → 多头 GAT×2 → 7 类 | `r01_purification/semantics/fusion.py` |
+| ⑤ 六类语义 | 超体素(1 m)为语义单元；规则伪标签作教师；动态类由帧间跟踪判定 | `r01_purification/semantics/{supervoxel,rules,tracking}.py` |
+| ⑥ 点云净化 | 把节点标签回填到点，剔除水面/植被/动态漂浮物，输出净化点云 | `r01_purification/semantics/pipeline.py` |
 
 ### 六类定义
 
@@ -166,7 +170,7 @@ IMU(200 Hz) ────────┼─► ① IMU 预积分去畸变 ─► 
 | 6 | 动态漂浮物 | **帧间**刚体配准残差超限 + 贴水面 + 体量小 | **是** |
 
 > 动态漂浮物（类 6）刻意**不参与单帧网络训练**：几何上它和桥墩脚、水草没有区别，
-> "动"是时序属性，只能由帧间一致性判（`semantics/tracking.py`）。
+> "动"是时序属性，只能由帧间一致性判（`r01_purification/semantics/tracking.py`）。
 
 ---
 
@@ -185,34 +189,35 @@ python -m venv .venv
 # $env:NO_PROXY='*'; .\.venv\Scripts\python.exe -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 
 # 单元测试（SE3/反传/图注意力/kNN 数值梯度 + 去畸变合成校验）
-.\.venv\Scripts\python.exe tests\test_core.py
-.\.venv\Scripts\python.exe tests\test_deskew.py
+.\.venv\Scripts\python.exe r01_purification\tests\test_core.py
+.\.venv\Scripts\python.exe r01_purification\tests\test_deskew.py
 
 # 以下命令默认已执行 .\.venv\Scripts\Activate.ps1；没激活就把 python 换成 .\.venv\Scripts\python.exe
 
 # 训练语义网络（教师 = 几何规则伪标签）
-python scripts\train_semantics.py --dataset 6666 --frames 300 --stride 2 --epochs 6
+python r07_dataset\scripts\train_semantics.py --dataset 6666 --frames 300 --stride 2 --epochs 6 ^
+    --out outputs\semantics_weights_6666.npz --history outputs\train_history_6666.json
 
 # 跑净化（三个架次）
-python scripts\run_purify.py --dataset 6666 --frames 600 --weights outputs\semantics_weights_6666.npz
-python scripts\run_purify.py --dataset 7777 --frames 400 --weights outputs\semantics_weights_6666.npz
-python scripts\run_purify.py --dataset 99999 --frames 300 --weights outputs\semantics_weights_6666.npz
+python r01_purification\scripts\run_purify.py --dataset 6666 --frames 600 --weights outputs\semantics_weights_6666.npz
+python r01_purification\scripts\run_purify.py --dataset 7777 --frames 400 --weights outputs\semantics_weights_6666.npz
+python r01_purification\scripts\run_purify.py --dataset 99999 --frames 300 --weights outputs\semantics_weights_6666.npz
 
 # 语义置信度加权特征提取（角点/面点）
-python scripts\extract_features.py --dataset 6666 --frames 200 ^
+python r02_features\scripts\extract_features.py --dataset 6666 --frames 200 ^
     --weights outputs\semantics_weights_6666.npz --out outputs\features_6666
-python scripts\extract_features.py --dataset 7777 --frames 150 --attenuate --planar-min-score 0.30
+python r02_features\scripts\extract_features.py --dataset 7777 --frames 150 --attenuate --planar-min-score 0.30
 
 # 晃动否决关键帧筛选（四项判据 + 自适应晃动阈值）
-python scripts\select_keyframes.py --dataset 6666 --frames 200 --out outputs\keyframes_6666
-python scripts\select_keyframes.py --dataset 7777 --frames 150 --min-disp 0.25 --min-rot 2 --min-cover 0.22
+python r03_keyframes\scripts\select_keyframes.py --dataset 6666 --frames 200 --out outputs\keyframes_6666
+python r03_keyframes\scripts\select_keyframes.py --dataset 7777 --frames 150 --min-disp 0.25 --min-rot 2 --min-cover 0.22
 
 # 采样时间偏差：解析雅可比 vs 数值差分（消融）
-python scripts\eval_timeoffset.py --n 3000 --seeds 3
+python r04_time_offset\scripts\eval_timeoffset.py --n 3000 --seeds 3
 
 # 去畸变对照 / IMU 时延标定
-python scripts\eval_deskew.py --dataset 7777 --frames 200
-python scripts\sync_imu.py --dataset 7777
+python r01_purification\scripts\eval_deskew.py --dataset 7777 --frames 200
+python r01_purification\scripts\sync_imu.py --dataset 7777
 ```
 
 视觉分支三种模式（`--vision`）：
@@ -344,22 +349,52 @@ r(τ) = π( T_cb · Exp(ξτ) · T_wb(t_L)⁻¹ · p_W ) − uv
 ## 4. 目录
 
 ```
-usv_slam/
-  utils/        se3（李群）、knn（网格哈希）、pcd（PCA/包围盒）、ply、plotstyle
-  io/           LidarReader（流式分帧）、ImuSeries、VideoReader
-  preprocess/   filters（门限/水面）、motion（去畸变）、calib（逐会话自检）
-  priors/       13 维点先验
-  detect/       连通域/DBSCAN 聚类与簇特征（SLAM 前端也要用）
-  semantics/    supervoxel / rules / fusion（网络）/ tracking / pipeline
-  features/     semantic_weight（语义权重/硬禁止）/ descriptor（加权 PCA）/ select（NMS 选点）/ pipeline
-  frontend/     keyframe（四项判据 + 晃动否决 + 自适应阈值）
-  calib/        timeoffset（三状态重投影残差 + 解析雅可比）
-  vision/       相机模型、16 维图像特征、伪图像渲染
-  eval/         评测件（预留）
-scripts/        train_semantics / run_purify / extract_features / select_keyframes / eval_timeoffset / eval_deskew / sync_imu / inspect_clusters / check_data / calib_feasibility
-tools/acq/      船上采集程序（点云+视频+GNSS+IMU，Win10 工控机）
-tests/          数值梯度与合成校验（core / deskew / tracking / features / keyframe / timeoffset / acq）
-docs/           技术说明与论文对照
+common/                     公共支撑：配置/IO/通用工具
+  config.py                 PipelineCfg
+  io/                       LidarReader（流式分帧）、ImuSeries、VideoReader、会话装配
+  utils/                    se3（李群）、knn（网格哈希）、pcd（PCA/包围盒）、ply、plotstyle、cli
+r01_purification/           内容 1：六类水域语义引导的点云净化
+  semantics/                supervoxel / rules / fusion（网络）/ tracking / pipeline
+  preprocess/               filters（门限/水面）、motion（去畸变）、calib（逐会话自检）
+  priors/                   13 维点先验
+  detect/                   连通域/DBSCAN 聚类与簇特征
+  vision/                   相机模型、16 维图像特征、伪图像渲染
+  legacy/                   已归档的泊位规则
+  scripts/                  run_purify / eval_semantics / eval_deskew / export_* / stats_semantics / sync_imu
+  tests/                    core / crossmodal / deskew / semantic_spatial / tracking
+r02_features/               内容 2：语义置信度加权特征提取
+  features/                 semantic_weight / descriptor / select / pipeline
+  scripts/extract_features.py
+  tests/test_features.py
+r03_keyframes/              内容 3：晃动否决关键帧筛选
+  frontend/keyframe.py      四项判据 + 晃动否决 + 自适应阈值
+  scripts/select_keyframes.py
+  tests/test_keyframe.py
+r04_time_offset/            内容 4：激光-相机采样时间偏差时空联合优化
+  calib/                    preint / timeoffset（预积分、残差、解析雅可比）
+  scripts/                  eval_timeoffset / calib_feasibility / check_data
+  tests/                    test_timeoffset / test_timeoffset_preint
+r05_loop_closure/           内容 5：双门限回环与因子图
+  descriptor.py             二进制-三角形拓扑描述子 + 六类语义相似度
+  detector.py               几何/语义双门限回环检测（支持原路返回与消融）
+  factor_graph.py           SE(2) 滑窗因子图 + Huber + LM + 边缘化/FEJ
+  scripts/                  run_loop_closure（合成闭环定量实验）
+  tests/                    test_loop（15 项）
+r06_gnss_berth/             内容 6：GNSS 降级定位切换与近泊位输出
+  monitor.py                GNSS 质量判据 + 降级状态机（带迟滞）
+  fusion.py                 经纬度↔局部坐标、GNSS/SLAM 融合、近泊位事件与静态点云输出
+  scripts/                  run_gnss_berth（合成遮挡-降级-回切实验）
+  tests/                    test_gnss_berth（24 项）
+r07_dataset/                内容 7：六类水域细粒度语义数据集构建
+  acquisition/              船上采集程序（点云+视频+GNSS+IMU，Win7 SP1/Win10 工控机）
+  io/multiaqua.py           MULTIAQUA 读取/标定/投影
+  scripts/                  import / check / preview / train_multiaqua / train_semantics
+  tests/                    acq / multiaqua / gnss / view
+r08_integration/            内容 8：系统集成与实验验证
+  tools/audit_repo.py       全工程编译/导入/审计
+  scripts/                  ablation_vision / make_summary_fig
+docs/                       技术说明与论文对照
+outputs/                    运行产物（默认不纳入 Git）
 ```
 
 每个 .py 的**第一段 docstring** 都按同一格式写了「职责 / 输入 / 输出 / 可调参数」，
@@ -378,7 +413,7 @@ docs/           技术说明与论文对照
 """
 ```
 
-usv_slam/*/__init__.py 都带同样的三行表头。
+`r01_purification/`–`r08_integration/` 与 `common/` 下的包 `__init__.py` 都带同样的三行表头。
 
 ---
 
@@ -392,22 +427,23 @@ usv_slam/*/__init__.py 都带同样的三行表头。
 
 | 论文内容 | 状态 | 入口 |
 |---|---|---|
-| 内容 1 六类语义引导点云净化 | 已完成 | `scripts/run_purify.py` |
-| 内容 2 语义置信度加权特征 | 已完成 | `scripts/extract_features.py` |
-| 内容 3 晃动否决关键帧 | 已完成 | `scripts/select_keyframes.py` |
-| 内容 4 采样时间偏差时空联合优化 | **解析部分已完成**（三状态雅可比 + τ 求解；联合优化待后端） | `usv_slam/calib/timeoffset.py` |
-| 内容 5 双门限回环 + 因子图 | 未开始 | — |
-| 内容 6 GNSS 降级切换 / 近泊位输出 | 未开始 | — |
-| 内容 7 六类语义数据集构建 | 未开始（当前用规则伪标签） | `usv_slam/semantics/rules.py` |
+| 内容 1 六类语义引导点云净化 | 已完成 | `r01_purification/scripts/run_purify.py` |
+| 内容 2 语义置信度加权特征 | 已完成 | `r02_features/scripts/extract_features.py` |
+| 内容 3 晃动否决关键帧 | 已完成 | `r03_keyframes/scripts/select_keyframes.py` |
+| 内容 4 采样时间偏差时空联合优化 | **解析部分已完成**（三状态雅可比 + τ 求解；联合优化待后端） | `r04_time_offset/calib/timeoffset.py` |
+| 内容 5 双门限回环 + 因子图 | 🟡 二进制-三角形拓扑描述子 + 六类语义双门限、SE(2) 滑窗因子图（LM/边缘化/FEJ）已实现；合成闭环 精确率/召回率 100%、闭合 0.639→0.003 m、消融 83.3%/90.9%→100%、边缘化 0.209 m vs 全量 0.213 m；真实回环真值未采集 | `r05_loop_closure/scripts/run_loop_closure.py` |
+| 内容 6 GNSS 降级切换 / 近泊位输出 | 🟡 卫星数/DOP 质量判据 + 迟滞状态机 + 定位源切换 + 近泊位位姿与静态构筑物点云输出已实现；合成遮挡序列验证；数据无 GNSS，需真实 NMEA/CSV | `r06_gnss_berth/scripts/run_gnss_berth.py` |
+| 内容 7 六类语义数据集构建 | 🟡 采集工具/MULTIAQUA 4 类公开样本与伪标签链路已具备；人工六类标注未做 | `r07_dataset/acquisition/` |
+| 内容 8 系统集成与实验验证 | 🟡 单测/审计/单项实验已跑通；整船集成与实船对比未做 | `r08_integration/tools/audit_repo.py` |
 
 **无标定 / 运行中在线标定的可行性**：见
 [`docs/在线标定可行性报告.docx`](docs/在线标定可行性报告.docx)（Word，8 张表 + 2 张图）。
 一句话结论：τ 可在线标（本数据 CRLB ≈ 2 ms，需一段机动航段压到 1 ms 内）；
 外参部分可标（单一远岸壁存在退化方向）；内参必须离线给一次。量化依据由
-`scripts/calib_feasibility.py` 生成（`outputs/calib_feasibility.json` / `.png`）。
+`r04_time_offset/scripts/calib_feasibility.py` 生成（`outputs/calib_feasibility.json` / `.png`）。
 
-**要补什么数据**：见 [`数据需求清单.md`](数据需求清单.md)（P0/P1/P2 分级 + 交付格式 + 验收线）。
-数据放好后用 `python scripts\check_data.py --dataset <架次>` 体检，全绿即可进阶段 B。
+**要补什么数据**：见 [`docs/数据需求清单.md`](docs/数据需求清单.md)（P0/P1/P2 分级 + 交付格式 + 验收线）。
+数据放好后用 `python r04_time_offset\scripts\check_data.py --dataset <架次>` 体检，全绿即可进阶段 B。
 
 ---
 
@@ -415,12 +451,12 @@ usv_slam/*/__init__.py 都带同样的三行表头。
 
 1. **无相机-激光外参**：图像分支默认走 `render` 伪图像，接真标定前不能声称"用了真实图像"。
 2. **无 GNSS**：数据里没有定位真值，SLAM 后端只能给相对轨迹；已预留 GPS 因子接口。
-3. **伪标签是教师**：网络学的是规则，规则本身的偏差会传递（验证集准确率见报告，约 85%）。
-   规则在 `semantics/rules.py` 中集中定义，可审计、可替换为人工标注。
+3. **伪标签是教师**：网络学的是规则，规则本身的偏差会传递（验证集准确率见文档记录：`docs/净化效果.md` 为 63.8%~65.7%，本次 6666 重排回归为 63.5%）。
+   规则在 `r01_purification/semantics/rules.py` 中集中定义，可审计、可替换为人工标注。
 4. **聚类粒度**：一簇可达数千点、跨越 50 m（整条码头岸线），所以语义单元改用 1 m 超体素；
    聚类只用于物体级统计与"岸壁 vs 泊位"的连通域跨度判据。
 5. **IMU 姿态补偿不是每个架次都有效**：`7777` 的 IMU 安装角/时序与激光不一致，世界系补偿
-   反而让水面更不平，流水线启动时用 `preprocess/calib.py` 自检并自动退回原始点云。
+   反而让水面更不平，流水线启动时用 `r01_purification/preprocess/calib.py` 自检并自动退回原始点云。
 6. **水面高度估计**用 z 直方图峰值，近场无回波时会偏；已做 7 帧中值平滑。
 7. **特征提取的得分尺度随场景变**：分位预算意味着"总选出固定比例"，空旷河段也会选出
    最不平的几个平面点当角点；`7777` 面点只有 9.9/帧（`--planar-min-score 0.30` 可到 62）。
@@ -435,7 +471,7 @@ usv_slam/*/__init__.py 都带同样的三行表头。
     还缺因子图后端，当前只在标量 τ 上求解。
 11. **`max_interval` 在否决期间会被突破**（实测 45 > 40）：被否决的帧不能强制成为关键帧，
     宁可间隔变长也不放高晃动帧进后端；如需严格连续，应改为"超时强制 + 打 `low_quality` 标记"。
-12. **采集程序未在真机上跑过**：`tools/acq/` 的 Livox 解码按 SDK2 公开协议实现，首次上船需
+12. **采集程序未在真机上跑过**：`r07_dataset/acquisition/` 的 Livox 解码按 SDK2 公开协议实现，首次上船需
     `--dump-packets 200` 落盘核对包布局；相机逐帧时间戳含 RTSP 传输延迟（约 100–300 ms 的系统偏差），
     这台相机没有硬件触发，τ 的绝对值只能靠后处理联合估计，不能当成毫秒级真值。
 13. **GNSS 只做了接口与降级判据**：内容 6 的状态机与权重、轨迹真值评估都还没有真实 NMEA 数据驱动；
@@ -443,29 +479,41 @@ usv_slam/*/__init__.py 都带同样的三行表头。
 
 ---
 
-## 7. 数据采集（船上，Win10 工控机）
+## 7. 数据采集（船上，Win7 SP1 / Win10 工控机）
 
 ```bat
-run_probe.bat     :: 四路自检：磁盘 / Livox UDP / 相机 RTSP / GNSS 串口
+run_probe.bat     :: 自检所选数据：磁盘 / Livox UDP / 相机 RTSP / GNSS 串口
 run_acq.bat       :: 图形界面，"开始采集 / 停止并保存"
 ```
 
-- 一次采齐 **点云 + 视频 + 相机逐帧时间戳 + GNSS + IMU**，直接落成 `usv_slam` 能读的目录结构；
-- **可视化界面**：左边相机实时画面，右边点云俯视图（颜色=高度），下方卫星数/定位质量/速度/
-  点云体积/磁盘余量，右上角"距分段"倒计时（见 [docs/acq_gui.png](docs/acq_gui.png)）；
+- 可采齐 **点云 + 视频 + 相机逐帧时间戳 + GNSS + IMU**，也可在界面勾选只采点云/相机/GNSS/IMU
+  或任意组合；未选的数据不生成文件，`session.json` 记录本次选择的 `streams`；
+- **可视化界面**：左边相机实时画面，右边点云俯视图（颜色=高度），中间一行选择要采的数据，
+  下方卫星数/定位质量/速度/点云体积/磁盘余量，右上角"距分段"倒计时（见 [docs/acq_gui.png](docs/acq_gui.png)）；
 - **自动分段**：默认每 5 分钟切成 `<架次>`、`<架次>_p2`…，采集不断流；
-- 采完立刻 `python scripts\check_data.py --dataset <架次>` 体检（列名/时基/激励/σ_τ/GNSS 质量）；
-- 无硬件也能验：`python -m tools.acq.acq --simulate --duration 8 --raw-root D:\acq_test`。
+- 采完立刻 `python r04_time_offset\scripts\check_data.py --dataset <架次>` 体检（列名/时基/激励/σ_τ/GNSS 质量）；
+- 无硬件也能验：`python -m r07_dataset.acquisition.acq --simulate --duration 8 --raw-root D:\acq_test`；
+  分开采集示例：`python -m r07_dataset.acquisition.acq --simulate --streams camera --duration 8 --raw-root D:\acq_test`。
 
 **打包成船上双击即用**（绿色包，免装 Python）：
 
 ```bat
-python tools\acq\make_portable.py
+python r07_dataset\acquisition\make_portable.py
 ```
 
 得到 `dist\USVAcq_portable\`（约 240 MB，含 Python 3.14 + numpy/opencv/Pillow/pyserial）
 与同名 zip：解压到船上任意路径，双击 `启动采集.bat` 即可，不需要联网、不需要 pip。
 
+**Win7 SP1 工控机**必须用 Python 3.8.10 单独打包（3.9+ 会缺 Win7 没有的
+`api-ms-win-core-path-l1-1-0.dll`）：
+
+```bat
+C:\Python38\python.exe r07_dataset\acquisition\make_portable.py --out dist\USVAcq_portable_win7
+```
+
+Win7 包还需系统已安装 KB2999226（通用 C 运行库）；若 `build\wheels\vc_redist.x64.exe`
+存在，包里会附带 `安装Win7运行库.bat` 供离线补装。详见采集程序 README。
+
 细节（IP 配置、Livox 目的地址、防火墙、RTSP 地址、打包与故障）见
-[`tools/acq/README.md`](tools/acq/README.md)；要补哪些数据见
+[`r07_dataset/acquisition/README.md`](r07_dataset/acquisition/README.md)；要补哪些数据见
 [`docs/数据需求清单.md`](docs/数据需求清单.md)。

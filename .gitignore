@@ -50,3 +50,6 @@ outputs/keyframes_6666/figures/*
 .env.*
 *.pem
 *.key
+
+# ===== Office 临时锁文件 =====
+~$*

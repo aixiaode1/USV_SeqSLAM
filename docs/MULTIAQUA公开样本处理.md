@@ -108,13 +108,13 @@ LiDAR 每帧一个 `.npy`，float32，形状 `(N,4)`，四列是 `(x, y, z, powe
 
 | 文件 | 作用 |
 |---|---|
-| `usv_slam/io/multiaqua.py` | 读 MULTIAQUA：标定 YAML 解析、相机模型、标签映射、LiDAR 过滤、标签投影 |
-| `scripts/import_multiaqua.py` | 转工程布局：LiDAR CSV + mp4 + 相机 JSON + 图像/标签拷贝 + `frames.csv` |
-| `scripts/check_multiaqua.py` | 全 82 帧投影统计和 depth 自检，输出 JSON/CSV |
-| `scripts/train_multiaqua.py` | 4 类真实 RGB + LiDAR 跨模态监督训练 |
-| `usv_slam/semantics/pipeline.py` | 从 `cfg.vision.extrinsics` 加载相机 JSON；缺失直接报错 |
-| `scripts/run_purify.py` | 新增 `--data-root`、`--extrinsics`、`--r-max` |
-| `tests/test_multiaqua.py` | 标定解析、投影/映射、LiDAR 过滤、配置相机加载、合成时间分窗 6 项测试 |
+| `r07_dataset/io/multiaqua.py` | 读 MULTIAQUA：标定 YAML 解析、相机模型、标签映射、LiDAR 过滤、标签投影 |
+| `r07_dataset/scripts/import_multiaqua.py` | 转工程布局：LiDAR CSV + mp4 + 相机 JSON + 图像/标签拷贝 + `frames.csv` |
+| `r07_dataset/scripts/check_multiaqua.py` | 全 82 帧投影统计和 depth 自检，输出 JSON/CSV |
+| `r07_dataset/scripts/train_multiaqua.py` | 4 类真实 RGB + LiDAR 跨模态监督训练 |
+| `r01_purification/semantics/pipeline.py` | 从 `cfg.vision.extrinsics` 加载相机 JSON；缺失直接报错 |
+| `r01_purification/scripts/run_purify.py` | 新增 `--data-root`、`--extrinsics`、`--r-max` |
+| `r07_dataset/tests/test_multiaqua.py` | 标定解析、投影/映射、LiDAR 过滤、配置相机加载、合成时间分窗 6 项测试 |
 
 样本 82 帧 ZED RGB 已补齐（82/82），`import_multiaqua.py` 默认选“标注 + LiDAR + ZED”齐全的帧，当前转换集为 **82 帧**：
 
@@ -141,7 +141,7 @@ LiDAR 每帧一个 `.npy`，float32，形状 `(N,4)`，四列是 `(x, y, z, powe
 
 ### 4.1 投影统计（82 帧）
 
-`scripts/check_multiaqua.py` 的输出：
+`r07_dataset/scripts/check_multiaqua.py` 的输出：
 
 - 有效 LiDAR 点 **213,998**，落入画面 **96,869**；
 - 4 类点标签和占比见 §2.3；
@@ -162,7 +162,7 @@ LiDAR 每帧一个 `.npy`，float32，形状 `(N,4)`，四列是 `(x, y, z, powe
 
 ### 4.3 4 类跨模态监督（82 帧）
 
-`scripts/train_multiaqua.py --epochs 8 --batch-frames 4 --r-max 120 --modality real`：
+`r07_dataset/scripts/train_multiaqua.py --epochs 8 --batch-frames 4 --r-max 120 --modality real`：
 
 - 82 帧中有 2 个极稀疏帧 `adr1_11_000950`、`adr1_11_001000`（分别 2、1 个超体素）因 `<5` 被训练脚本跳过；
   实际构建 **80 帧**样本；全部 82 帧的标签/点云仍在转换集中。
@@ -191,25 +191,25 @@ LiDAR 每帧一个 `.npy`，float32，形状 `(N,4)`，四列是 `(x, y, z, powe
 5. **类别不平衡、精度仍有限**：80 帧验证 61.2%、宏 recall 52.5%；sky/water recall 40.5%/35.7%，
    模型偏向 static/dynamic；8 轮未收敛，不能当作最终精度。
 6. **合成时间戳并帧已修复**：`idx*0.1` 的浮点边界曾让第 43、81 帧并入前一帧；已改为帧窗内部时间，
-   82 帧转换集当前一帧一窗；回归测试为 `tests/test_multiaqua.py` 的第 6 项。
+   82 帧转换集当前一帧一窗；回归测试为 `r07_dataset/tests/test_multiaqua.py` 的第 6 项。
 
 复现命令（最终 82 帧）：
 
 ```powershell
-python scripts\check_multiaqua.py
-python scripts\import_multiaqua.py --sample "E:\pycharm project\pacp——csv\数据处理\raw_data\public\MULTIAQUA_full_sample" --out "E:\pycharm project\pacp——csv\数据处理\raw_data\public\MULTIAQUA_ready"
+python r07_dataset\scripts\check_multiaqua.py
+python r07_dataset\scripts\import_multiaqua.py --sample "E:\pycharm project\pacp——csv\数据处理\raw_data\public\MULTIAQUA_full_sample" --out "E:\pycharm project\pacp——csv\数据处理\raw_data\public\MULTIAQUA_ready"
 # 重新导入后同步工程标准入口（本次已同步）
 Copy-Item "E:\pycharm project\pacp——csv\数据处理\raw_data\public\MULTIAQUA_ready\LIDAR\adr1_11_radar.csv" "E:\pycharm project\pacp——csv\数据处理\raw_data\LIDAR\adr1_11_radar.csv" -Force
 Copy-Item "E:\pycharm project\pacp——csv\数据处理\raw_data\public\MULTIAQUA_ready\videoi\adr1_11.mp4" "E:\pycharm project\pacp——csv\数据处理\raw_data\videoi\adr1_11.mp4" -Force
 Copy-Item "E:\pycharm project\pacp——csv\数据处理\raw_data\public\MULTIAQUA_ready\calibration\adr1_11_camera.json" "E:\pycharm project\pacp——csv\数据处理\raw_data\camera\adr1_11_camera.json" -Force
-python scripts\run_purify.py --dataset adr1_11 --data-root "E:\pycharm project\pacp——csv\数据处理\raw_data" --frames 82 --vision video --video "E:\pycharm project\pacp——csv\数据处理\raw_data\videoi\adr1_11.mp4" --extrinsics "E:\pycharm project\pacp——csv\数据处理\raw_data\camera\adr1_11_camera.json" --r-max 120 --out outputs/purify_multiaqua --save-plays 1
-python scripts\train_multiaqua.py --ready "E:\pycharm project\pacp——csv\数据处理\raw_data\public\MULTIAQUA_ready" --epochs 8 --batch-frames 4 --r-max 120 --modality real
+python r01_purification\scripts\run_purify.py --dataset adr1_11 --data-root "E:\pycharm project\pacp——csv\数据处理\raw_data" --frames 82 --vision video --video "E:\pycharm project\pacp——csv\数据处理\raw_data\videoi\adr1_11.mp4" --extrinsics "E:\pycharm project\pacp——csv\数据处理\raw_data\camera\adr1_11_camera.json" --r-max 120 --out outputs/purify_multiaqua --save-plays 1
+python r07_dataset\scripts\train_multiaqua.py --ready "E:\pycharm project\pacp——csv\数据处理\raw_data\public\MULTIAQUA_ready" --epochs 8 --batch-frames 4 --r-max 120 --modality real
 ```
 
 验收：
 
-- `tests/test_multiaqua.py` **6/6** 通过；
+- `r07_dataset/tests/test_multiaqua.py` **6/6** 通过；
 - 全工程 13 个测试文件全部通过（含原有 12 个）；
-- `tools/audit_repo.py` **45 条关键实现全部在位**，94 个模块导入，编译/配置/装配/实跑全部通过；
+- `r08_integration/tools/audit_repo.py` **45 条关键实现全部在位**，94 个模块导入，编译/配置/装配/实跑全部通过；
 - 82 帧投影 213,998 有效点 / 96,869 落入画面，depth 自检 83.6%；`run_purify` 82 帧，
   4 类训练 80 帧、验证 61.2%。

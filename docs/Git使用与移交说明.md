@@ -2,6 +2,8 @@
 
 > 本文记录 2026-12-15 把 `USV_SeqSLAM` 从本地工程整理成 Git 仓库并上传 GitHub 的实际过程，  
 > 同时作为下一次交接的操作手册。命令默认在项目根目录执行，PowerShell / Bash 均可按需调整。
+>
+> **2026-12-16 目录重排**：源码已按论文八项研究内容移到 `r01_purification/`–`r08_integration/`，公共支撑移到 `common/`；旧顶层 `usv_slam/`、`scripts/`、`tests/`、`tools/` 已移除。本文 §2、§3 保留 2026-12-15 首次入库时的历史路径说明；当前目录和回归命令以 [`README.md`](../README.md) 与 [`八个研究内容分类.md`](八个研究内容分类.md) 为准，§4 的日常命令已同步为当前新路径。
 
 ## 1. 交接信息速查
 
@@ -289,13 +291,13 @@ raw_data/
 下一任可把数据继续放在 E 盘同名路径，或者修改：
 
 - `config/default.json` 的 `data_root`；
-- `scripts/*.py` 顶部当前指向 E 盘的 `DATA_ROOT` / `IN_*` 常量；
-- `tools/acq/config.json` 的 `raw_root`。
+- `r*/scripts/*.py` 顶部当前指向 E 盘的 `DATA_ROOT` / `IN_*` 常量；
+- `r07_dataset/acquisition/config.json` 的 `raw_root`。
 
 查找本机路径硬编码：
 
 ```powershell
-Select-String -Path config\default.json,scripts\*.py,tools\acq\config.json -Pattern 'E:\\pycharm|C:\\Users'
+Select-String -Path config\default.json,r*\scripts\*.py,r07_dataset\acquisition\config.json -Pattern 'E:\\pycharm|C:\\Users'
 ```
 
 仓库里的 `config/default.json` 是样例配置，不保证新机器的绝对路径存在。
@@ -303,16 +305,16 @@ Select-String -Path config\default.json,scripts\*.py,tools\acq\config.json -Patt
 ### 4.4 验证环境和数据
 
 ```powershell
-.\.venv\Scripts\python.exe -m compileall -q usv_slam scripts tests tools
-.\.venv\Scripts\python.exe tests\test_core.py
-.\.venv\Scripts\python.exe tests\test_deskew.py
+.\.venv\Scripts\python.exe -m compileall -q common r01_purification r02_features r03_keyframes r04_time_offset r05_loop_closure r06_gnss_berth r07_dataset r08_integration
+.\.venv\Scripts\python.exe r01_purification\tests\test_core.py
+.\.venv\Scripts\python.exe r01_purification\tests\test_deskew.py
 ```
 
 确认原始数据到位后，再按 §3.4 跑全量测试。  
 实际跑一个最小流程可参考 README §2：
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\run_purify.py --dataset 6666 --frames 20
+.\.venv\Scripts\python.exe r01_purification\scripts\run_purify.py --dataset 6666 --frames 20
 ```
 
 输出会落在 `outputs/purify_6666/`，该目录默认不入库。
@@ -402,7 +404,7 @@ git fetch USV_SeqSLAM_20261215.bundle main:refs/remotes/bundle/main
 | 克隆后 `test_semantic_spatial.py` 失败 | 该测试依赖原始数据；先恢复 `raw_data` 并检查 `config/default.json` |
 | 新机器上直接跑 `.venv\Scripts\python.exe` 报找不到 | `.venv` 不入库，需按 §4.2 重建 |
 | 行尾出现 `M` 但内容没变 | 行尾规则 / `core.autocrlf` 差异。`git diff --ignore-space-at-eol` 确认内容，必要时统一 `.gitattributes` |
-| 误把真实相机密码写进 `tools/acq/config.json` | 该文件在版本控制中，提交前必须改回 `PASSWORD` 占位符，或用命令行参数临时传入 |
+| 误把真实相机密码写进 `r07_dataset/acquisition/config.json` | 该文件在版本控制中，提交前必须改回 `PASSWORD` 占位符，或用命令行参数临时传入 |
 | 出现“embedded git repository”警告 | 某个子目录里有独立 `.git`。先备份该子仓库，再删除它的 `.git`，然后重新 `git add` |
 
 ---

@@ -1,0 +1,8 @@
+# 采集程序 Windows 7 兼容依赖（Python 3.8.10 x64）
+# Python 3.8 是最后一个官方支持 Windows 7 的版本；3.9+ 依赖 Win8+ 的
+# api-ms-win-core-path-l1-1-0.dll，在 Win7 上会直接报缺 DLL。
+# Win7 SP1 还需系统已安装 KB2999226（通用 C 运行库）。
+numpy==1.19.5
+opencv-python==4.5.5.64
+Pillow==8.4.0
+pyserial==3.5
